@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.venv/
+.env
+.secret_key
+*.sqlite3
+__pycache__/
+*.pyc
+*.log
+.qa/
