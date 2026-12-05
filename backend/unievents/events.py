@@ -5,11 +5,11 @@ from django.db.models import Q, Value
 from django.db.models.deletion import ProtectedError
 from django.db.models.functions import Collate
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 
 from .http import ApiError
 from .models import Category, Event, User, Venue
 from .repositories import catalog, confirmed_count, lock_event
+from .validators import event_date, valid_capacity
 
 ART = {
     "Знайомство": ("sage", "Знайди свій напрям"),
@@ -91,16 +91,6 @@ def require_owner(event, user):
     return event
 
 
-def date_value(raw):
-    if not isinstance(raw, str) or len(raw) > 40:
-        return None
-    try:
-        dt = parse_datetime(raw)
-    except ValueError:
-        return None
-    return dt if dt and timezone.is_aware(dt) else None
-
-
 def validated(data, event):
     details, fields = {}, {}
     for external, column, minimum, maximum in (("title", "title", 5, 180), ("description", "description", 1, 5000)):
@@ -109,16 +99,16 @@ def validated(data, event):
             details[external] = f"Вкажіть від {minimum} до {maximum} символів."
         else:
             fields[column] = raw.strip()
-    starts = date_value(data.get("date")) if "date" in data else getattr(event, "starts_at", None)
+    starts = event_date(data.get("date")) if "date" in data else getattr(event, "starts_at", None)
     if not starts or ((event is None or starts != event.starts_at) and starts <= timezone.now()):
         details["date"] = "Вкажіть майбутній час початку з часовим поясом."
-    ends = date_value(data.get("endsAt")) if "endsAt" in data else (
+    ends = event_date(data.get("endsAt")) if "endsAt" in data else (
         event.ends_at if event is not None and "date" not in data else (starts + timedelta(hours=2) if starts else None)
     )
     if not ends or not starts or ends <= starts:
         details["endsAt"] = "Час завершення має бути після початку."
     capacity = data.get("capacity", getattr(event, "capacity", None))
-    if type(capacity) is not int or not 1 <= capacity <= 100000:
+    if not valid_capacity(capacity):
         details["capacity"] = "Місткість має бути цілим числом від 1 до 100000."
     name = data.get("category", event.category.name if event else None)
     category = Category.objects.filter(name=name, is_active=True).first() if isinstance(name, str) and len(name) <= 80 else None
