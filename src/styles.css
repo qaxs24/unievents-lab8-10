@@ -13,3 +13,21 @@
 .ticket-view code { word-break:break-all; }
 .check-in { margin-top:2rem; }
 @media(max-width:650px) { .account-state span { display:none; } header>.secondary,.account-state .secondary { padding:.5rem .8rem; } }
+
+.catalog-controls { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.date-filter { position:relative; }
+.date-filter label { display:flex; align-items:center; gap:8px; border:1px solid #dee4d7; border-radius:6px;
+  background:#fff; padding:9px 12px; font-size:12px; }
+.date-filter input { font:inherit; color:inherit; background:transparent; border:0; }
+.date-filter button { position:absolute; top:100%; right:0; border:0; background:none; color:inherit;
+  font-size:11px; padding:3px; text-decoration:underline; text-underline-offset:2px; }
+.report-panel { margin:20px 0 35px; padding:24px; background:#fff; border:1px solid #e0e6d8; border-radius:12px; }
+.report-panel dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:12px; margin:0 0 22px; }
+.report-panel dl div { padding:12px; border:1px solid #e0e6d8; border-radius:8px; }
+.report-panel dt { font-size:12px; }
+.report-panel dd { margin:6px 0 0; font-size:19px; font-weight:800; }
+@media(max-width:600px) {
+  .catalog-controls { align-items:stretch; flex-direction:column; gap:18px; }
+  .date-filter label { justify-content:space-between; }
+  .report-panel { padding:16px; }
+}

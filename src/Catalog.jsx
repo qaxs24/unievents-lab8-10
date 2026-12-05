@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowUpRight, Calendar, CalendarDays, Check, Code, MapPin, Orbit, Sparkles, Users, Search } from 'lucide-react';
+import { request } from './api';
 
-export const dateLabel = date => new Date(date).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' });
-export const timeLabel = date => new Date(date).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+export const dateLabel = (date, timeZone) => new Date(date).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', timeZone });
+export const timeLabel = (date, timeZone) => new Date(date).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone });
 
 export function Artwork({ event }) {
   const Icon = event.tone === 'peach' ? Code : event.tone === 'lavender' ? Sparkles : event.tone === 'sand' ? Users : Orbit;
@@ -12,7 +13,7 @@ export function Artwork({ event }) {
   </div>;
 }
 
-function EventCard({ event, registration }) {
+function EventCard({ event, registration, timeZone }) {
   const href = '#/event/' + event.id;
   return <article className="event-card">
     <a href={href} aria-label={'Деталі: ' + event.title}><Artwork event={event}/></a>
@@ -21,7 +22,7 @@ function EventCard({ event, registration }) {
         {registration && <span className="registered"><Check size={13}/>{registration.status === 'PENDING' ? 'Очікування' : 'Ви йдете'}</span>}
       </div>
       <h3><a href={href}>{event.title}</a></h3>
-      <p className="meta"><CalendarDays size={15}/>{dateLabel(event.date)} · {timeLabel(event.date)}</p>
+      <p className="meta"><CalendarDays size={15}/>{dateLabel(event.date, timeZone)} · {timeLabel(event.date, timeZone)}</p>
       <p className="meta"><MapPin size={15}/>{event.location}</p>
       <div className="card-bottom"><span>{event.capacity - event.participants} вільних місць</span>
         <a href={href} aria-label={'Відкрити ' + event.title}><ArrowUpRight size={22}/></a></div>
@@ -32,8 +33,32 @@ function EventCard({ event, registration }) {
 export function Catalog({ mine, events, registrations, categories }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
+  const [date, setDate] = useState('');
+  const [dateResult, setDateResult] = useState(null);
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    if (!date) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ date });
+    request('/events?' + params, { signal: controller.signal })
+      .then(records => { if (!controller.signal.aborted) setDateResult({ records }); })
+      .catch(error => {
+        if (!controller.signal.aborted) setDateResult({ error: error.message });
+      });
+    return () => controller.abort();
+  }, [date, retry]);
+
+  function changeDate(value) {
+    setDateResult(null);
+    setDate(value);
+  }
+
+  const dateLoading = Boolean(date && !dateResult);
+  const dateError = date && dateResult?.error;
+  const source = date ? dateResult?.records ?? [] : events;
   const search = query.trim().toLocaleLowerCase('uk-UA');
-  const visible = events
+  const visible = source
     .filter(event => (!category || event.category === category) &&
       (event.title + ' ' + event.location).toLocaleLowerCase('uk-UA').includes(search))
     .sort((first, second) => Date.parse(first.date) - Date.parse(second.date));
@@ -57,16 +82,27 @@ export function Catalog({ mine, events, registrations, categories }) {
     </section>}
     <section id="catalog" className="catalog">
       <div className="section-top"><div>{mine ? <h1>Мої події</h1> : <h2>Найближчі події<span>{visible.length}</span></h2>}</div>
-        <label className="search"><Search size={18}/><input aria-label="Пошук подій" placeholder="Назва події або місце"
-          value={query} onChange={event => setQuery(event.target.value)}/></label>
+        <div className="catalog-controls">
+          {!mine && <div className="date-filter">
+            <label>Дата події <input type="date" value={date} onChange={event => changeDate(event.target.value)}/></label>
+            {date && <button type="button" onClick={() => changeDate('')}>Очистити дату</button>}
+          </div>}
+          <label className="search"><Search size={18}/><input aria-label="Пошук подій" placeholder="Назва події або місце"
+            value={query} onChange={event => setQuery(event.target.value)}/></label>
+        </div>
       </div>
       <div className="filters" aria-label="Категорії подій">{['', ...categories].map(name =>
         <button key={name} className={category === name ? 'selected' : ''} aria-pressed={category === name}
           onClick={() => setCategory(name)}>{name || 'Усі події'}</button>)}</div>
-      {visible.length ?
-        <div className="cards">{visible.map(event => <EventCard key={event.id} event={event} registration={myRegistrations.get(event.id)}/>)}</div> :
+      {dateLoading ? <p className="empty" role="status">Завантажуємо події…</p> : dateError ?
+        <div className="error-banner" role="alert">{dateError}
+          <button onClick={() => { setDateResult(null); setRetry(attempt => attempt + 1); }}>Повторити</button>
+        </div> : visible.length ?
+        <div className="cards">{visible.map(event => <EventCard key={event.id} event={event}
+          registration={myRegistrations.get(event.id)} timeZone={mine ? undefined : 'Europe/Kyiv'}/>)}</div> :
         <div className="empty"><Calendar size={35}/><h3>Поки що немає подій</h3>
-          {query || category ? <button className="secondary" onClick={() => { setQuery(''); setCategory(''); }}>Скинути фільтри</button> :
+          {query || category || date ? <button className="secondary"
+            onClick={() => { setQuery(''); setCategory(''); changeDate(''); }}>Скинути фільтри</button> :
             mine && <a className="secondary" href="#/events">До каталогу</a>}
         </div>}
     </section>
