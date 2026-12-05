@@ -1,14 +1,12 @@
-from datetime import timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
-from django.db import connection, transaction
-from django.db.models import Q, Value
+from django.db import transaction
 from django.db.models.deletion import ProtectedError
-from django.db.models.functions import Collate
 from django.utils import timezone
 
 from .http import ApiError
 from .models import Category, Event, User, Venue
-from .repositories import catalog, confirmed_count, lock_event
+from .repositories import CATALOG_ORDERS, catalog, confirmed_count, find_catalog_events, lock_event
 from .validators import event_date, valid_capacity
 
 ART = {
@@ -30,33 +28,27 @@ def event_data(event):
     }
 
 
-def list_events(query, user, *, managed=False):
-    events = catalog()
-    if not managed:
-        events = events.filter(status=Event.Status.PUBLISHED, ends_at__gt=timezone.now())
-    elif user.role == User.Role.ORGANIZER:
-        events = events.filter(organizer=user)
-    if search := query.get("q", "").strip()[:180]:
-        title, building, room = "title", "venue__building", "venue__room"
-        if connection.vendor == "postgresql":
-            events = events.alias(
-                search_title=Collate(title, "und-x-icu"),
-                search_building=Collate(building, "und-x-icu"),
-                search_room=Collate(room, "und-x-icu"),
-            )
-            title, building, room = "search_title", "search_building", "search_room"
-            search = Collate(Value(search), "und-x-icu")
-        events = events.filter(
-            Q(**{title + "__icontains": search})
-            | Q(**{building + "__icontains": search})
-            | Q(**{room + "__icontains": search})
+def calendar_day_bounds(value):
+    if not value:
+        return None
+    try:
+        day = date.fromisoformat(value)
+        if day.isoformat() != value:
+            raise ValueError
+        local_timezone = timezone.get_default_timezone()
+        return (
+            datetime.combine(day, time.min, local_timezone).astimezone(UTC),
+            datetime.combine(day + timedelta(days=1), time.min, local_timezone).astimezone(UTC),
         )
-    if category := query.get("category"):
-        events = events.filter(category__name=category)
+    except (ValueError, OverflowError):
+        raise ApiError(422, "Вкажіть дату у форматі РРРР-ММ-ДД.", {"date": "Некоректна дата."}) from None
+
+
+def list_events(query, user, *, managed=False):
     order = query.get("sort", "date")
-    if order not in {"date", "-date", "title"}:
+    if order not in CATALOG_ORDERS:
         raise ApiError(422, "Невідоме сортування.")
-    events = events.order_by({"date": "starts_at", "-date": "-starts_at", "title": "title"}[order], "pk")
+    page = size = None
     if "page" in query or "size" in query:
         try:
             page, size = int(query.get("page", "1")), int(query.get("size", "20"))
@@ -64,9 +56,18 @@ def list_events(query, user, *, managed=False):
             raise ApiError(422, "Некоректні параметри сторінки.") from None
         if not 1 <= page <= 100000 or not 1 <= size <= 100:
             raise ApiError(422, "Сторінка має бути додатною, розмір від 1 до 100.")
-        return {"items": [event_data(event) for event in events[(page - 1) * size:page * size]],
-                "total": events.count(), "page": page, "size": size}
-    return [event_data(event) for event in events]
+    records, total = find_catalog_events(
+        public_only=not managed,
+        organizer_id=user.pk if managed and user.role == User.Role.ORGANIZER else None,
+        search=query.get("q", "").strip()[:180],
+        category=query.get("category"),
+        day_bounds=calendar_day_bounds(query.get("date")),
+        order=order,
+        page=page,
+        size=size,
+    )
+    items = [event_data(event) for event in records]
+    return items if page is None else {"items": items, "total": total, "page": page, "size": size}
 
 
 def read_event(event_id, user):

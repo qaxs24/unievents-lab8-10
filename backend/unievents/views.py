@@ -3,7 +3,7 @@ from uuid import UUID
 from django.db import connection
 from django.http import HttpResponse
 
-from . import attendance, events, identity
+from . import attendance, events, identity, reports
 from .http import ApiError, api, json_body, require_user
 from .models import User
 
@@ -76,6 +76,12 @@ def event_list(request):
 @api("GET")
 def managed_event_list(request):
     return events.list_events(request.GET, require_user(request, *MANAGERS), managed=True)
+
+
+@api("GET")
+def event_report(request, event_id, creator):
+    user = require_user(request, *MANAGERS)
+    return reports.event_report(user, uuid_value(event_id), creator)
 
 
 @api("GET", "PATCH", "PUT", "DELETE")

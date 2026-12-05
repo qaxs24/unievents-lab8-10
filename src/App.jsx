@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowUpRight, CalendarDays, Check, MapPin, Orbit, Plus, Tick
 import { request } from './api';
 import { Account, CheckIn, TicketDetails } from './Account';
 import { EventForm } from './EventForm';
+import { EventReport } from './EventReport';
 import { Artwork, Catalog, dateLabel, timeLabel } from './Catalog';
 
 const accountPages = ['login', 'signup', 'activation', 'recovery', 'activate', 'reset'];
@@ -150,7 +151,8 @@ export default function App() {
     }
   }
 
-  const protectedPage = (page === 'mine' && user?.role !== 'PARTICIPANT') || (['manage', 'new', 'edit'].includes(page) && !canManage);
+  const protectedPage = (page === 'mine' && user?.role !== 'PARTICIPANT') ||
+    (['manage', 'new', 'edit', 'report'].includes(page) && !canManage);
   return <>
     <Header page={page} user={user} onLogout={async () => {
       await act('/auth/logout', 'POST', null, 'Ви вийшли з акаунта');
@@ -175,10 +177,13 @@ export default function App() {
         {page === 'manage' && <Manage events={managed} busy={busy} onDelete={event => {
           if (confirm('Видалити подію «' + event.title + '»?')) act('/events/' + event.id, 'DELETE', null, 'Подію видалено');
         }}/>}
+        {page === 'report' && (owned ? <EventReport key={id} event={owned}/> :
+          <div className="empty">Подію не знайдено або бракує прав. <a href="#/manage">До керування подіями</a></div>)}
         {['new', 'edit'].includes(page) && <section className="form-page">
           <a className="back" href="#/manage"><ArrowLeft size={17}/>До керування подіями</a>
           <h1>{page === 'edit' ? 'Редагування події' : 'Створення події'}</h1>
           {page === 'edit' && !owned ? <p>Подію не знайдено або бракує прав.</p> : <>
+            {owned && <a className="secondary" href={'#/report/' + id}>Звіт за подією</a>}
             <EventForm key={route} event={owned} lookups={lookups} onSave={async values => {
               await mutate('/events' + (owned ? '/' + id : ''), owned ? 'PATCH' : 'POST', values);
               setNotice('Подію збережено');
@@ -187,7 +192,7 @@ export default function App() {
             {owned?.status === 'PUBLISHED' && <CheckIn key={id} eventId={id}/>}
           </>}
         </section>}
-        {![...accountPages, 'events', 'mine', 'event', 'manage', 'new', 'edit'].includes(page) &&
+        {![...accountPages, 'events', 'mine', 'event', 'manage', 'new', 'edit', 'report'].includes(page) &&
           <div className="empty">Сторінку не знайдено. <a href="#/events">Повернутися до подій</a></div>}
       </>}
     </main>

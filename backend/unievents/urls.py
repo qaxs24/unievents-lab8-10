@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import views
+from .reports import CsvEventReportCreator, JsonEventReportCreator
 
 prefix = "api/v1/"
 urlpatterns = [
@@ -18,6 +19,8 @@ urlpatterns = [
     path(prefix + "events", views.event_list),
     path(prefix + "events/managed", views.managed_event_list),
     path(prefix + "events/<str:event_id>", views.event_item),
+    path(prefix + "events/<str:event_id>/report", views.event_report, {"creator": JsonEventReportCreator()}),
+    path(prefix + "events/<str:event_id>/report.csv", views.event_report, {"creator": CsvEventReportCreator()}),
     path(prefix + "events/<str:event_id>/check-in", views.ticket_check_in),
     path(prefix + "registrations", views.registration_list),
     path(prefix + "registrations/<str:registration_id>", views.registration_item),
